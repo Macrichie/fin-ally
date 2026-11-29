@@ -205,3 +205,15 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# FinAlly database
+db/finally.db
+db/finally.db-journal
+db/finally.db-wal
+
+# Frontend build output
+frontend/out/
+frontend/.next/
+
+# Node
+node_modules/
