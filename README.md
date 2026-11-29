@@ -56,3 +56,7 @@ finally/
 ├── db/          # SQLite volume mount (runtime)
 └── scripts/     # Start/stop helpers
 ```
+
+## Screenshots
+
+![alt text](image.png)
