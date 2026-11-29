@@ -1,17 +1,12 @@
 {
-  "hooks": {
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "codex exec \"Please review all changes since the last commit and write results to a file name planning/REVIEW.md\\\"\""
-          }
-        ]
-      }
-    ]
-  },
   "enabledPlugins": {
-    "independent-reviewer@Digitalab-tools": true
-  }
+    "independent-reviewer@Digitalab-tools": true,
+    "frontend-design@claude-plugins-official": true,
+    "context7@claude-plugins-official": true,
+    "playwright@claude-plugins-official": true
+  },
+  "env": {
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+  },
+  "teammateMode": "in-process"
 }

@@ -21,6 +21,8 @@ def create_stream_router(price_cache: PriceCache) -> APIRouter:
     """Create the SSE streaming router with a reference to the price cache.
 
     This factory pattern lets us inject the PriceCache without globals.
+    The endpoint also checks app.state.price_cache at request time, which
+    ensures correctness when uvicorn reimports the module (string import).
     """
 
     @router.get("/prices")
@@ -30,13 +32,16 @@ def create_stream_router(price_cache: PriceCache) -> APIRouter:
         Streams all tracked ticker prices every ~500ms. The client connects
         with EventSource and receives events in the format:
 
-            data: {"AAPL": {"ticker": "AAPL", "price": 190.50, ...}, ...}
+            data: [{"ticker": "AAPL", "price": 190.50, ...}, ...]
 
         Includes a retry directive so the browser auto-reconnects on
         disconnection (EventSource built-in behavior).
         """
+        # Prefer the cache from app.state (set by lifespan) to handle
+        # uvicorn string-import scenarios where module-level objects differ.
+        cache = getattr(request.app.state, "price_cache", price_cache)
         return StreamingResponse(
-            _generate_events(price_cache, request),
+            _generate_events(cache, request),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",
@@ -78,7 +83,7 @@ async def _generate_events(
                 prices = price_cache.get_all()
 
                 if prices:
-                    data = {ticker: update.to_dict() for ticker, update in prices.items()}
+                    data = [update.to_dict() for update in prices.values()]
                     payload = json.dumps(data)
                     yield f"data: {payload}\n\n"
 
