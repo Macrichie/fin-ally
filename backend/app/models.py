@@ -33,6 +33,7 @@ class PositionDetail(BaseModel):
     current_price: float
     unrealized_pnl: float
     pnl_percent: float
+    market_value: float
 
 
 class TradeResponse(BaseModel):

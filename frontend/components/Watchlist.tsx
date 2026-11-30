@@ -81,7 +81,7 @@ export function Watchlist({
             <div
               key={ticker}
               onClick={() => onSelectTicker(ticker)}
-              className={`flex items-center px-3 py-1.5 cursor-pointer border-b border-border/50 hover:bg-bg-tertiary transition-colors ${
+              className={`group flex items-center px-3 py-1.5 cursor-pointer border-b border-border/50 hover:bg-bg-tertiary transition-colors ${
                 isSelected ? "bg-bg-tertiary border-l-2 border-l-accent-blue" : ""
               }`}
             >

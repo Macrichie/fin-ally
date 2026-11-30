@@ -28,6 +28,7 @@ def _build_position_detail(pos, current_price: float) -> PositionDetail:
         current_price=current_price,
         unrealized_pnl=unrealized,
         pnl_percent=pnl_pct,
+        market_value=round(current_price * pos.quantity, 2),
     )
 
 
