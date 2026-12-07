@@ -176,8 +176,9 @@ async def _execute_watchlist_change(db, cache, source, ticker: str, action: str)
         removed = db.remove_from_watchlist(ticker)
         if not removed:
             return WatchlistResult(ticker=ticker, action=action, status="error", error="Not on watchlist")
-        await source.remove_ticker(ticker)
-        cache.remove(ticker)
+        if not db.get_position(ticker):
+            await source.remove_ticker(ticker)
+            cache.remove(ticker)
         return WatchlistResult(ticker=ticker, action=action, status="success")
 
     return WatchlistResult(ticker=ticker, action=action, status="error", error=f"Invalid action: {action}")

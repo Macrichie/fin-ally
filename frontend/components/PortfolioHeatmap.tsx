@@ -8,12 +8,11 @@ interface PortfolioHeatmapProps {
 }
 
 function getColor(pnlPercent: number): string {
-  if (pnlPercent > 5) return "#238636";
-  if (pnlPercent > 2) return "#2ea043";
-  if (pnlPercent > 0) return "#3fb950";
-  if (pnlPercent > -2) return "#f85149";
-  if (pnlPercent > -5) return "#da3633";
-  return "#b62324";
+  if (pnlPercent > 5) return "#61af87";
+  if (pnlPercent > 0) return "#498e72";
+  if (pnlPercent === 0) return "#4a6074";
+  if (pnlPercent > -5) return "#ac6577";
+  return "#92475e";
 }
 
 interface TreemapContentProps {
@@ -23,10 +22,12 @@ interface TreemapContentProps {
   height: number;
   name: string;
   pnlPercent: number;
+  quantity?: number;
+  marketValue?: number;
 }
 
-function CustomContent({ x, y, width, height, name, pnlPercent }: TreemapContentProps) {
-  if (width < 30 || height < 20) return null;
+function CustomContent({ x, y, width, height, name, pnlPercent, quantity = 0, marketValue = 0 }: TreemapContentProps) {
+  if (!name || width < 30 || height < 20) return null;
   return (
     <g>
       <rect
@@ -35,34 +36,40 @@ function CustomContent({ x, y, width, height, name, pnlPercent }: TreemapContent
         width={width}
         height={height}
         fill={getColor(pnlPercent)}
-        stroke="#0d1117"
-        strokeWidth={2}
+        stroke="#191e2c"
+        strokeWidth={5}
         rx={3}
       />
       {width > 50 && height > 30 && (
         <>
           <text
-            x={x + width / 2}
-            y={y + height / 2 - 6}
-            textAnchor="middle"
+            x={x + 12}
+            y={y + 24}
+            textAnchor="start"
             fill="#fff"
-            fontSize={12}
+            fontSize={14}
             fontWeight="bold"
             fontFamily="monospace"
           >
             {name}
           </text>
           <text
-            x={x + width / 2}
-            y={y + height / 2 + 10}
-            textAnchor="middle"
+            x={width > 160 ? x + width - 12 : x + 12}
+            y={width > 160 ? y + 24 : y + 44}
+            textAnchor={width > 160 ? "end" : "start"}
             fill="#fff"
-            fontSize={10}
+            fontSize={12}
             fontFamily="monospace"
             opacity={0.8}
           >
             {pnlPercent >= 0 ? "+" : ""}{pnlPercent.toFixed(1)}%
           </text>
+          {height > 90 && <>
+            <text x={x + 12} y={y + height - 34} fill="#fff" fontSize={12} fontFamily="monospace">{quantity} sh</text>
+            <text x={x + 12} y={y + height - 14} fill="#fff" fontSize={14} fontWeight="bold" fontFamily="monospace">
+              {marketValue.toLocaleString("en-US", { style: "currency", currency: "USD" })}
+            </text>
+          </>}
         </>
       )}
     </g>
@@ -72,14 +79,15 @@ function CustomContent({ x, y, width, height, name, pnlPercent }: TreemapContent
 export function PortfolioHeatmap({ positions }: PortfolioHeatmapProps) {
   if (positions.length === 0) {
     return (
-      <div className="flex flex-col h-full">
-        <div className="px-3 py-2 border-b border-border">
-          <h2 className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
-            Portfolio Heatmap
+      <div className="panel-content">
+        <div className="panel-heading">
+          <h2>
+            Position heatmap
           </h2>
         </div>
-        <div className="flex-1 flex items-center justify-center text-text-secondary text-sm">
-          No positions yet. Make a trade to get started.
+        <div className="panel-empty">
+          <strong>No open positions</strong>
+          <span>Your holdings will appear here after your first paper trade.</span>
         </div>
       </div>
     );
@@ -89,18 +97,21 @@ export function PortfolioHeatmap({ positions }: PortfolioHeatmapProps) {
     name: p.ticker,
     size: p.market_value,
     pnlPercent: p.pnl_percent,
+    quantity: p.quantity,
+    marketValue: p.market_value,
   }));
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="px-3 py-2 border-b border-border">
-        <h2 className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
-          Portfolio Heatmap
+    <div className="panel-content">
+      <div className="panel-heading">
+        <h2>
+          Position heatmap
         </h2>
       </div>
-      <div className="flex-1 min-h-0">
+      <div className="heatmap-body">
         <ResponsiveContainer width="100%" height="100%">
           <Treemap
+            isAnimationActive={false}
             data={data}
             dataKey="size"
             aspectRatio={4 / 3}

@@ -47,7 +47,9 @@ async def lifespan(app: FastAPI):
     app.state.market_source = source
 
     # Start market data with watchlist tickers
-    tickers = [e.ticker for e in db.get_watchlist()]
+    tickers = list(dict.fromkeys(
+        [e.ticker for e in db.get_watchlist()] + [p.ticker for p in db.get_positions()]
+    ))
     await source.start(tickers)
     logger.info("Market data source started with %d tickers", len(tickers))
 
@@ -57,17 +59,17 @@ async def lifespan(app: FastAPI):
     # Start periodic snapshot task
     snapshot_task = asyncio.create_task(_snapshot_loop(app))
 
-    yield
-
-    # --- Shutdown ---
-    snapshot_task.cancel()
     try:
-        await snapshot_task
-    except asyncio.CancelledError:
-        pass
-    await source.stop()
-    db.close()
-    logger.info("Application shut down cleanly")
+        yield
+    finally:
+        snapshot_task.cancel()
+        try:
+            await snapshot_task
+        except asyncio.CancelledError:
+            pass
+        await source.stop()
+        db.close()
+        logger.info("Application shut down cleanly")
 
 
 app = FastAPI(title="FinAlly", version="0.1.0", lifespan=lifespan)

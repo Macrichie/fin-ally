@@ -8,14 +8,14 @@ interface PositionsTableProps {
 
 export function PositionsTable({ positions }: PositionsTableProps) {
   return (
-    <div className="flex flex-col h-full">
-      <div className="px-3 py-2 border-b border-border">
-        <h2 className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
+    <div className="panel-content">
+      <div className="panel-heading">
+        <h2>
           Positions
         </h2>
       </div>
       <div className="flex-1 overflow-auto">
-        <table className="w-full text-xs">
+        <table className="w-full positions-table">
           <thead className="sticky top-0 bg-bg-secondary">
             <tr className="text-text-secondary border-b border-border">
               <th className="text-left px-3 py-1.5 font-medium">Ticker</th>

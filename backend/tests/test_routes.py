@@ -71,6 +71,12 @@ class TestHealth:
         assert resp.status_code == 200
         assert resp.json()["status"] == "ok"
 
+    def test_market_status_identifies_simulated_data(self, client):
+        data = client.get("/api/market/status").json()
+        assert data["mode"] == "simulated"
+        assert data["status"] == "receiving"
+        assert data["quoted_tickers"] == 10
+
 
 class TestPortfolio:
     def test_get_portfolio_initial(self, client):
@@ -225,6 +231,12 @@ class TestWatchlist:
         resp = client.delete("/api/watchlist/AAPL")
         assert resp.status_code == 200
         assert resp.json()["removed"] is True
+
+    def test_removing_held_ticker_preserves_portfolio_quote(self, client, test_cache):
+        client.post("/api/portfolio/trade", json={"ticker": "AAPL", "quantity": 1, "side": "buy"})
+        assert client.delete("/api/watchlist/AAPL").status_code == 200
+        assert test_cache.get_price("AAPL") == 190
+        assert client.get("/api/portfolio").json()["total_value"] == 10000
 
     def test_remove_nonexistent(self, client):
         resp = client.delete("/api/watchlist/ZZZZ")

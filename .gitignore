@@ -212,8 +212,15 @@ db/finally.db-journal
 db/finally.db-wal
 
 # Frontend build output
+.preview/
 frontend/out/
 frontend/.next/
+backend/static/
+backend/db/
+
+# Keep application source visible despite the Python lib/ ignore rule.
+!frontend/lib/
+!frontend/lib/**
 
 # Node
 node_modules/

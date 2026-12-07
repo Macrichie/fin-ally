@@ -21,14 +21,14 @@ Single Docker container serving everything on port 8000:
 - **Backend**: FastAPI (Python/uv) with SSE streaming
 - **Database**: SQLite with lazy initialization
 - **AI**: LiteLLM → OpenRouter (Cerebras inference) with structured outputs
-- **Market data**: Built-in GBM simulator (default) or Massive API (optional)
+- **Market data**: Massive stock snapshots in production; an explicitly labeled GBM simulator for local development
 
 ## Quick Start
 
 ```bash
 # Clone and configure
 cp .env.example .env
-# Add your OPENROUTER_API_KEY to .env
+# Add OPENROUTER_API_KEY and MASSIVE_API_KEY to .env
 
 # Run with Docker
 docker build -t finally .
@@ -42,8 +42,40 @@ docker run -v finally-data:/app/db -p 8000:8000 --env-file .env finally
 | Variable | Required | Description |
 |---|---|---|
 | `OPENROUTER_API_KEY` | Yes | OpenRouter API key for AI chat |
-| `MASSIVE_API_KEY` | No | Massive (Polygon.io) key for real market data; omit to use simulator |
+| `MASSIVE_API_KEY` | Production | Server-side Massive (Polygon.io) key with stock snapshot access |
+| `APP_ENV` | No | Docker sets `production`; local Python defaults to `development` |
+| `MARKET_DATA_MODE` | No | Docker sets `live`; production rejects simulated/auto mode. Development supports `auto`, `live`, or `simulated` |
 | `LLM_MOCK` | No | Set `true` for deterministic mock LLM responses (testing) |
+
+## Production market data
+
+Set `MASSIVE_API_KEY` in `.env`, then run `docker compose up --build -d`.
+The production image requires live mode and refuses to start without a key;
+provider failures are shown in the terminal and never switch to simulated prices.
+Keys stay on the backend and are never included in the exported frontend.
+
+The existing integration polls all watched and held stocks in one snapshot request
+every 15 seconds. Your subscription determines quote recency and snapshot access:
+see [Massive's snapshot documentation](https://massive.com/docs/rest/stocks/snapshots/full-market-snapshot).
+The terminal shows the source and selected stock's actual quote timestamp. Daily
+percentage changes use the previous session close. Charts collect received quotes
+during the browser session, rather than inventing historical prices.
+
+`GET /api/market/status` reports the provider, feed errors, latest quote time and
+quote age. `GET /api/health` remains the application liveness check.
+Verify the status endpoint after deployment; an API key alone does not establish
+that the account has snapshot access.
+
+Trading remains paper trading with virtual funds. Your existing database,
+watchlist and holdings are preserved. Removing a held stock from the watchlist
+keeps its market subscription active for portfolio valuation.
+
+For local development, run the backend from `backend/` with
+`uv run uvicorn app.main:app --reload`, and the frontend from `frontend/` with
+`npm run dev`. Without a provider key, development auto mode uses the simulator
+and labels it **Simulated data** in the header. Production assets are generated
+with `cd frontend && npm run build`; Docker copies that export to the backend's
+served static directory automatically.
 
 ## Project Structure
 

@@ -19,7 +19,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={`${geistMono.variable} h-full`}>
-      <body className="h-screen overflow-hidden bg-bg-primary text-text-primary font-mono">
+      <body className="bg-bg-primary text-text-primary font-mono">
         {children}
       </body>
     </html>

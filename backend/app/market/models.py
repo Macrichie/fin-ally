@@ -14,18 +14,21 @@ class PriceUpdate:
     price: float
     previous_price: float
     timestamp: float = field(default_factory=time.time)  # Unix seconds
+    previous_close: float | None = None  # Previous session close for daily change
 
     @property
     def change(self) -> float:
-        """Absolute price change from previous update."""
-        return round(self.price - self.previous_price, 4)
+        """Daily change when previous close is available, otherwise tick change."""
+        baseline = self.previous_close if self.previous_close is not None else self.previous_price
+        return round(self.price - baseline, 4)
 
     @property
     def change_percent(self) -> float:
-        """Percentage change from previous update."""
-        if self.previous_price == 0:
+        """Daily percentage change, falling back to tick change for simulation."""
+        baseline = self.previous_close if self.previous_close is not None else self.previous_price
+        if baseline == 0:
             return 0.0
-        return round((self.price - self.previous_price) / self.previous_price * 100, 4)
+        return round((self.price - baseline) / baseline * 100, 4)
 
     @property
     def direction(self) -> str:

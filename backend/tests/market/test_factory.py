@@ -1,6 +1,7 @@
 """Tests for market data source factory."""
 
 import os
+import pytest
 from unittest.mock import patch
 
 from app.market.cache import PriceCache
@@ -11,6 +12,30 @@ from app.market.simulator import SimulatorDataSource
 
 class TestFactory:
     """Tests for create_market_data_source factory."""
+
+    def test_production_requires_api_key(self):
+        with patch.dict(os.environ, {"APP_ENV": "production"}, clear=True):
+            with pytest.raises(ValueError, match="requires MASSIVE_API_KEY"):
+                create_market_data_source(PriceCache())
+
+    @pytest.mark.parametrize("mode", ["auto", "simulated"])
+    def test_production_rejects_simulation(self, mode):
+        with patch.dict(os.environ, {"APP_ENV": "production", "MARKET_DATA_MODE": mode, "MASSIVE_API_KEY": "test-key"}, clear=True):
+            with pytest.raises(ValueError, match="Production requires"):
+                create_market_data_source(PriceCache())
+
+    def test_production_uses_real_provider(self):
+        with patch.dict(os.environ, {"APP_ENV": "production", "MASSIVE_API_KEY": "test-key"}, clear=True):
+            assert isinstance(create_market_data_source(PriceCache()), MassiveDataSource)
+
+    def test_live_mode_rejects_placeholder_key(self):
+        with patch.dict(os.environ, {"MARKET_DATA_MODE": "live", "MASSIVE_API_KEY": "your-massive-api-key-here"}, clear=True):
+            with pytest.raises(ValueError, match="requires MASSIVE_API_KEY"):
+                create_market_data_source(PriceCache())
+
+    def test_explicit_development_simulator_with_key(self):
+        with patch.dict(os.environ, {"MARKET_DATA_MODE": "simulated", "MASSIVE_API_KEY": "test-key"}, clear=True):
+            assert isinstance(create_market_data_source(PriceCache()), SimulatorDataSource)
 
     def test_creates_simulator_when_no_api_key(self):
         """Test that simulator is created when MASSIVE_API_KEY is not set."""

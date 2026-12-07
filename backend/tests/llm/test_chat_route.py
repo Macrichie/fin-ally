@@ -131,6 +131,14 @@ class TestExecuteWatchlistChange:
         assert "AAPL" in mock_source.removed
 
     @pytest.mark.asyncio
+    async def test_removing_held_ticker_keeps_market_subscription(self, db, cache, mock_source):
+        db.upsert_position("AAPL", 1, 190)
+        result = await _execute_watchlist_change(db, cache, mock_source, "AAPL", "remove")
+        assert result.status == "success"
+        assert "AAPL" not in mock_source.removed
+        assert cache.get_price("AAPL") == 190
+
+    @pytest.mark.asyncio
     async def test_remove_missing_ticker(self, db, cache, mock_source):
         result = await _execute_watchlist_change(db, cache, mock_source, "PYPL", "remove")
         assert result.status == "error"

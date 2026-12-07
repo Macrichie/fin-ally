@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncGenerator
 
 from fastapi import APIRouter, Request
@@ -67,6 +68,7 @@ async def _generate_events(
     yield "retry: 1000\n\n"
 
     last_version = -1
+    last_sent = time.monotonic()
     client_ip = request.client.host if request.client else "unknown"
     logger.info("SSE client connected: %s", client_ip)
 
@@ -86,6 +88,12 @@ async def _generate_events(
                     data = [update.to_dict() for update in prices.values()]
                     payload = json.dumps(data)
                     yield f"data: {payload}\n\n"
+                    last_sent = time.monotonic()
+
+            # Keep reverse proxies from closing an idle feed after market close.
+            if time.monotonic() - last_sent >= 15:
+                yield ": heartbeat\n\n"
+                last_sent = time.monotonic()
 
             await asyncio.sleep(interval)
     except asyncio.CancelledError:

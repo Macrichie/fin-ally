@@ -1,6 +1,7 @@
 """Tests for MassiveDataSource (mocked)."""
 
 from unittest.mock import MagicMock, patch
+from massive.rest.models import TickerSnapshot
 
 import pytest
 
@@ -21,6 +22,60 @@ def _make_snapshot(ticker: str, price: float, timestamp_ms: int) -> MagicMock:
 @pytest.mark.asyncio
 class TestMassiveDataSource:
     """Unit tests for MassiveDataSource with mocked API."""
+
+    async def test_real_sdk_snapshot_nanosecond_trade_and_daily_change(self):
+        cache = PriceCache()
+        source = MassiveDataSource("test-key", cache)
+        source._tickers = ["AAPL"]
+        source._client = MagicMock()
+        snapshot = TickerSnapshot.from_dict({"ticker": "AAPL", "lastTrade": {"p": 210, "t": 1707580800000000000}, "prevDay": {"c": 200}})
+        with patch.object(source, "_fetch_snapshots", return_value=[snapshot]):
+            await source._poll_once()
+        assert cache.get("AAPL").timestamp == 1707580800
+        assert cache.get("AAPL").change_percent == 5
+        assert cache.get("AAPL").direction == "flat"
+
+    async def test_snapshot_without_last_trade_uses_minute_bar(self):
+        cache = PriceCache()
+        source = MassiveDataSource("test-key", cache)
+        source._tickers = ["AAPL"]
+        source._client = MagicMock()
+        snapshot = TickerSnapshot.from_dict({"ticker": "AAPL", "min": {"c": 210, "t": 1707580800000}, "prevDay": {"c": 200}})
+        with patch.object(source, "_fetch_snapshots", return_value=[snapshot]):
+            await source._poll_once()
+            version = cache.version
+            await source._poll_once()
+        assert cache.get_price("AAPL") == 210
+        assert cache.get("AAPL").timestamp == 1707580800
+        assert cache.version == version
+        assert source.error is None
+
+    async def test_outage_retains_quote_and_recovers(self):
+        cache = PriceCache()
+        source = MassiveDataSource("secret-key", cache)
+        source._tickers = ["AAPL"]
+        source._client = MagicMock()
+        snapshot = TickerSnapshot.from_dict({"ticker": "AAPL", "min": {"c": 210, "t": 1707580800000}})
+        with patch.object(source, "_fetch_snapshots", side_effect=[[snapshot], Exception("secret-key"), [snapshot]]):
+            await source._poll_once()
+            await source._poll_once()
+            assert source.error and "secret-key" not in source.error
+            assert cache.get_price("AAPL") == 210
+            await source._poll_once()
+        assert source.error is None
+
+    async def test_bad_prices_and_older_quotes_are_ignored(self):
+        cache = PriceCache()
+        cache.update("AAPL", 210, timestamp=1707580800)
+        source = MassiveDataSource("test-key", cache)
+        source._tickers = ["AAPL", "BAD"]
+        source._client = MagicMock()
+        snapshots = [TickerSnapshot.from_dict({"ticker": "AAPL", "min": {"c": 205, "t": 1707580700000}}),
+                     TickerSnapshot.from_dict({"ticker": "BAD", "min": {"c": float("nan"), "t": 1707580800000}})]
+        with patch.object(source, "_fetch_snapshots", return_value=snapshots):
+            await source._poll_once()
+        assert cache.get_price("AAPL") == 210
+        assert cache.get_price("BAD") is None
 
     async def test_poll_updates_cache(self):
         """Test that polling updates the cache."""

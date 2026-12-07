@@ -3,8 +3,12 @@ frontend/node_modules
 frontend/.next
 frontend/out
 backend/.venv
+backend/db
+backend/static
 backend/__pycache__
 db/finally.db
+db
+.preview
 .git
 .env
 *.pyc

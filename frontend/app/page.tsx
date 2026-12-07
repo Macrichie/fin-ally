@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect } from "react";
 import { usePriceStream } from "@/lib/hooks/usePriceStream";
 import { usePortfolio } from "@/lib/hooks/usePortfolio";
 import { api } from "@/lib/api";
+import type { MarketStatus } from "@/lib/types";
 import { Header } from "@/components/Header";
 import { Watchlist } from "@/components/Watchlist";
 import { TickerChart } from "@/components/TickerChart";
@@ -14,105 +15,93 @@ import { TradeBar } from "@/components/TradeBar";
 import { ChatPanel } from "@/components/ChatPanel";
 
 export default function Home() {
-  const { prices, sparklines, status } = usePriceStream();
-  const { portfolio, refresh: refreshPortfolio } = usePortfolio();
+  const { prices, sparklines, history, status } = usePriceStream();
+  const { portfolio, error: portfolioError, refresh: refreshPortfolio } = usePortfolio();
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
   const [watchlistTickers, setWatchlistTickers] = useState<string[]>([]);
+  const [market, setMarket] = useState<MarketStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const refreshWatchlist = useCallback(async () => {
+    const items = await api.getWatchlist();
+    setWatchlistTickers(items.map((item) => item.ticker));
+    setSelectedTicker((current) => current ?? items[0]?.ticker ?? null);
+  }, []);
 
   useEffect(() => {
-    api.getWatchlist().then((items) => {
-      setWatchlistTickers(items.map((w) => w.ticker));
-    }).catch(() => {});
-  }, []);
+    refreshWatchlist().catch(() => setError("Unable to load watchlist. Check the server connection."));
+    let active = true;
+    const loadStatus = async () => {
+      try {
+        const data = await api.getMarketStatus();
+        if (active) setMarket(data);
+      } catch {
+        if (active) setMarket(null);
+      }
+    };
+    loadStatus();
+    const timer = setInterval(loadStatus, 10000);
+    return () => { active = false; clearInterval(timer); };
+  }, [refreshWatchlist]);
 
   const handleAddTicker = useCallback(async (ticker: string) => {
-    try {
-      await api.addToWatchlist(ticker);
-      setWatchlistTickers((prev) =>
-        prev.includes(ticker) ? prev : [...prev, ticker]
-      );
-    } catch {
-      // ignore duplicates
-    }
-  }, []);
+    await api.addToWatchlist(ticker);
+    await refreshWatchlist();
+    setError(null);
+  }, [refreshWatchlist]);
 
   const handleRemoveTicker = useCallback(async (ticker: string) => {
     try {
       await api.removeFromWatchlist(ticker);
-      setWatchlistTickers((prev) => prev.filter((t) => t !== ticker));
+      setWatchlistTickers((previous) => previous.filter((item) => item !== ticker));
       if (selectedTicker === ticker) setSelectedTicker(null);
-    } catch {
-      // ignore
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to remove ticker");
     }
   }, [selectedTicker]);
 
-  const handleTradeExecuted = useCallback(() => {
+  const handleActionsExecuted = useCallback(() => {
     refreshPortfolio();
-  }, [refreshPortfolio]);
+    refreshWatchlist().catch(() => setError("Unable to refresh watchlist."));
+  }, [refreshPortfolio, refreshWatchlist]);
 
-  const totalValue = portfolio?.total_value ?? 10000;
-  const cashBalance = portfolio?.cash_balance ?? 10000;
   const positions = portfolio?.positions ?? [];
 
   return (
-    <div className="h-screen flex flex-col">
-      <Header
-        totalValue={totalValue}
-        cashBalance={cashBalance}
-        connectionStatus={status}
-      />
-
-      <div className="flex-1 flex min-h-0">
-        {/* Left sidebar - Watchlist */}
-        <div className="w-64 flex-shrink-0 border-r border-border bg-bg-secondary overflow-hidden">
-          <Watchlist
-            prices={prices}
-            sparklines={sparklines}
-            selectedTicker={selectedTicker}
-            onSelectTicker={setSelectedTicker}
-            onAddTicker={handleAddTicker}
-            onRemoveTicker={handleRemoveTicker}
-            tickers={watchlistTickers}
-          />
-        </div>
-
-        {/* Main content */}
-        <div className="flex-1 flex flex-col min-w-0">
-          {/* Top row: Chart + Heatmap */}
-          <div className="flex flex-1 min-h-0">
-            <div className="flex-1 min-w-0 border-r border-border">
-              <TickerChart
-                ticker={selectedTicker}
-                sparklineData={selectedTicker ? (sparklines[selectedTicker] || []) : []}
-              />
-            </div>
-            <div className="w-80 flex-shrink-0">
-              <PortfolioHeatmap positions={positions} />
-            </div>
+    <div className="terminal-shell">
+      <Header totalValue={portfolio?.total_value ?? null} cashBalance={portfolio?.cash_balance ?? null}
+        connectionStatus={status} market={market} />
+      {(error || portfolioError || market?.status === "error") && (
+        <div className="system-message" role="alert">{error || portfolioError || market?.message}</div>
+      )}
+      <main className="terminal-workspace">
+        <section className="terminal-panel watchlist-panel" aria-label="Market watchlist">
+          <Watchlist prices={prices} sparklines={sparklines} selectedTicker={selectedTicker}
+            onSelectTicker={setSelectedTicker} onAddTicker={handleAddTicker}
+            onRemoveTicker={handleRemoveTicker} tickers={watchlistTickers} />
+        </section>
+        <div className="analytics-column">
+          <section className="terminal-panel main-chart-panel" aria-label="Stock chart">
+            <TickerChart ticker={selectedTicker} data={selectedTicker ? history[selectedTicker] ?? [] : []}
+              quote={selectedTicker ? prices[selectedTicker] : undefined} />
+          </section>
+          <div className="portfolio-charts">
+            <section className="terminal-panel" aria-label="Position heatmap"><PortfolioHeatmap positions={positions} /></section>
+            <section className="terminal-panel" aria-label="Portfolio performance"><PnLChart /></section>
           </div>
-
-          {/* Bottom row: P&L + Positions */}
-          <div className="flex h-56 border-t border-border">
-            <div className="flex-1 min-w-0 border-r border-border">
-              <PnLChart />
-            </div>
-            <div className="flex-1 min-w-0">
-              <PositionsTable positions={positions} />
-            </div>
-          </div>
-
-          {/* Trade bar */}
-          <TradeBar
-            onTradeExecuted={handleTradeExecuted}
-            selectedTicker={selectedTicker}
-          />
+          <section className="terminal-panel positions-panel" aria-label="Open positions"><PositionsTable positions={positions} /></section>
         </div>
-
-        {/* Right sidebar - Chat */}
-        <div className="w-80 flex-shrink-0">
-          <ChatPanel onTradeExecuted={handleTradeExecuted} />
-        </div>
-      </div>
+        <aside className="assistant-column" aria-label="Trading assistant">
+          <section className="terminal-panel assistant-panel"><ChatPanel onTradeExecuted={handleActionsExecuted} /></section>
+          <section className="terminal-panel trade-panel"><TradeBar onTradeExecuted={handleActionsExecuted}
+            selectedTicker={selectedTicker} onWatchTicker={handleAddTicker} /></section>
+        </aside>
+      </main>
+      <footer className="terminal-footer">
+        <span>FinAlly Terminal <span className="footer-divider">/</span> Paper trading</span>
+        <span>{market ? `${market.provider} · ${market.mode === "simulated" ? "SIMULATED PRICES" : "Subscription-based data delay"}` : "Connecting to market data…"}</span>
+      </footer>
     </div>
   );
 }

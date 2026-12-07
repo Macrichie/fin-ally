@@ -54,6 +54,7 @@ async def remove_from_watchlist(ticker: str, request: Request):
     removed = db.remove_from_watchlist(ticker)
     if not removed:
         return JSONResponse(status_code=404, content={"error": "Ticker not on watchlist", "detail": {"ticker": ticker}})
-    await source.remove_ticker(ticker)
-    cache.remove(ticker)
+    if not db.get_position(ticker):
+        await source.remove_ticker(ticker)
+        cache.remove(ticker)
     return {"ticker": ticker, "removed": True}

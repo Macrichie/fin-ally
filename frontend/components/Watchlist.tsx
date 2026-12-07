@@ -1,127 +1,86 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useState } from "react";
 import type { PriceUpdate } from "@/lib/types";
 import { Sparkline } from "./Sparkline";
+
+const SECTORS = [
+  { name: "Tech", tickers: ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "ORCL", "CRM", "ADBE", "INTC", "AMD", "IBM", "TSLA"] },
+  { name: "Financials", tickers: ["JPM", "BAC", "WFC", "C", "GS", "MS", "V", "MA", "AXP", "BLK", "SCHW", "BRK.B"] },
+  { name: "Healthcare", tickers: ["JNJ", "PFE", "MRK", "UNH", "ABBV", "LLY", "TMO", "ABT", "DHR", "BMY", "AMGN", "GILD"] },
+  { name: "Consumer", tickers: ["WMT", "COST", "HD", "MCD", "NKE", "SBUX", "KO", "PEP", "DIS", "NFLX", "TGT", "LOW"] },
+  { name: "Industrials & energy", tickers: ["XOM", "CVX", "CAT", "DE", "BA", "GE", "RTX", "UPS", "UNP", "HON", "LMT", "ETN"] },
+];
 
 interface WatchlistProps {
   prices: Record<string, PriceUpdate>;
   sparklines: Record<string, number[]>;
   selectedTicker: string | null;
   onSelectTicker: (ticker: string) => void;
-  onAddTicker: (ticker: string) => void;
+  onAddTicker: (ticker: string) => Promise<void>;
   onRemoveTicker: (ticker: string) => void;
   tickers: string[];
 }
 
-function PriceCell({ price }: { price: PriceUpdate }) {
-  const prevDirection = useRef(price.direction);
-  const flashKey = useRef(0);
-
-  if (price.direction !== prevDirection.current) {
-    flashKey.current += 1;
-    prevDirection.current = price.direction;
-  }
-
-  const flashClass = price.direction === "up" ? "flash-up" : price.direction === "down" ? "flash-down" : "";
-
-  return (
-    <span
-      key={flashKey.current}
-      className={`px-1 rounded ${flashClass}`}
-    >
-      ${price.price.toFixed(2)}
-    </span>
-  );
-}
-
-export function Watchlist({
-  prices,
-  sparklines,
-  selectedTicker,
-  onSelectTicker,
-  onAddTicker,
-  onRemoveTicker,
-  tickers,
-}: WatchlistProps) {
+export function Watchlist({ prices, sparklines, selectedTicker, onSelectTicker, onAddTicker, onRemoveTicker, tickers }: WatchlistProps) {
   const [newTicker, setNewTicker] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const known = new Set(SECTORS.flatMap((sector) => sector.tickers));
+  const groups = SECTORS.map((sector) => ({ ...sector, tickers: tickers.filter((ticker) => sector.tickers.includes(ticker)) }));
+  const other = tickers.filter((ticker) => !known.has(ticker));
+  if (other.length) groups.push({ name: "Other", tickers: other });
 
-  const handleAdd = useCallback(() => {
-    const t = newTicker.trim().toUpperCase();
-    if (t) {
-      onAddTicker(t);
-      setNewTicker("");
-    }
-  }, [newTicker, onAddTicker]);
+  const add = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const ticker = newTicker.trim().toUpperCase();
+    if (!ticker || adding) return;
+    setAdding(true);
+    setError(null);
+    try { await onAddTicker(ticker); setNewTicker(""); }
+    catch (err) { setError(err instanceof Error ? err.message : "Unable to add ticker"); }
+    finally { setAdding(false); }
+  };
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
-        <h2 className="text-xs font-semibold text-text-secondary uppercase tracking-wider flex-1">
-          Watchlist
-        </h2>
-        <input
-          type="text"
-          value={newTicker}
-          onChange={(e) => setNewTicker(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-          placeholder="Add..."
-          className="w-20 bg-bg-primary border border-border rounded px-2 py-0.5 text-xs text-text-primary placeholder:text-text-secondary focus:outline-none focus:border-accent-blue"
-        />
+    <div className="panel-content">
+      <div className="panel-heading">
+        <h2>Watchlist</h2><span className="panel-meta">{tickers.length} symbols</span>
       </div>
-      <div className="flex-1 overflow-y-auto">
-        {tickers.map((ticker) => {
-          const p = prices[ticker];
-          const spark = sparklines[ticker] || [];
-          const isSelected = ticker === selectedTicker;
-          const changePercent = p?.change_percent ?? 0;
-          const isPositive = changePercent >= 0;
-
-          return (
-            <div
-              key={ticker}
-              onClick={() => onSelectTicker(ticker)}
-              className={`group flex items-center px-3 py-1.5 cursor-pointer border-b border-border/50 hover:bg-bg-tertiary transition-colors ${
-                isSelected ? "bg-bg-tertiary border-l-2 border-l-accent-blue" : ""
-              }`}
-            >
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold">{ticker}</span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onRemoveTicker(ticker);
-                    }}
-                    className="text-text-secondary hover:text-loss text-xs ml-1 opacity-0 group-hover:opacity-100"
-                    title="Remove"
-                  >
-                    x
-                  </button>
-                </div>
-                <div className="flex items-center gap-2 mt-0.5">
-                  {p ? (
-                    <>
-                      <PriceCell price={p} />
-                      <span
-                        className={`text-xs ${isPositive ? "text-profit" : "text-loss"}`}
-                      >
-                        {isPositive ? "+" : ""}
-                        {changePercent.toFixed(2)}%
+      <div className="sector-grid">
+        {groups.map((sector) => (
+          <div className="sector-column" key={sector.name}>
+            <h3>{sector.name}</h3>
+            <div className="sector-stocks">
+              {sector.tickers.map((ticker) => {
+                const quote = prices[ticker];
+                const positive = (quote?.change_percent ?? 0) >= 0;
+                return (
+                  <div className={`stock-tile ${ticker === selectedTicker ? "is-selected" : ""}`} key={ticker}>
+                    <button className="stock-select" onClick={() => onSelectTicker(ticker)} aria-pressed={ticker === selectedTicker} aria-label={`View ${ticker} chart`}>
+                      <span className="stock-symbol">{ticker}</span>
+                      <span key={quote?.timestamp} className={`stock-price ${quote ? positive ? "text-profit" : "text-loss" : "text-text-secondary"} ${quote?.direction === "up" ? "flash-up" : quote?.direction === "down" ? "flash-down" : ""}`}>
+                        {quote ? quote.price.toLocaleString("en-US", { style: "currency", currency: "USD" }) : "—"}
                       </span>
-                    </>
-                  ) : (
-                    <span className="text-xs text-text-secondary">--</span>
-                  )}
-                </div>
-              </div>
-              <div className="ml-2">
-                <Sparkline data={spark} />
-              </div>
+                      <Sparkline data={sparklines[ticker] ?? []} width={62} height={20} color={positive ? "#7dceaa" : "#d78090"} />
+                      <span className={`stock-change ${quote ? positive ? "text-profit" : "text-loss" : "text-text-secondary"}`}>
+                        {quote ? `${positive ? "+" : ""}${quote.change_percent.toFixed(2)}%` : "Waiting"}
+                      </span>
+                    </button>
+                    <button className="stock-remove" onClick={() => onRemoveTicker(ticker)} title={`Remove ${ticker}`} aria-label={`Remove ${ticker} from watchlist`}>×</button>
+                  </div>
+                );
+              })}
+              {!sector.tickers.length && <span className="sector-empty">No symbols</span>}
             </div>
-          );
-        })}
+          </div>
+        ))}
       </div>
+      <form className="watchlist-add" onSubmit={add}>
+        <input aria-label="Add ticker to watchlist" placeholder="Add ticker…" value={newTicker} onChange={(event) => setNewTicker(event.target.value)} maxLength={10} required />
+        <button className="secondary-button" disabled={adding}>{adding ? "Adding…" : "+ Add"}</button>
+        {error && <span className="form-feedback text-loss" role="alert">{error}</span>}
+      </form>
     </div>
   );
 }

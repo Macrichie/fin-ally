@@ -4,7 +4,7 @@ FROM node:20-slim AS frontend-build
 WORKDIR /app/frontend
 
 COPY frontend/package.json frontend/package-lock.json* ./
-RUN npm install
+RUN npm ci
 
 COPY frontend/ ./
 RUN npm run build
@@ -24,11 +24,13 @@ RUN uv sync --frozen --no-dev
 
 # Copy frontend build output to static directory
 WORKDIR /app
-COPY --from=frontend-build /app/frontend/out ./static/
+COPY --from=frontend-build /app/frontend/out /app/backend/static/
 
 # Create db directory for volume mount and symlink so the backend
 # finds it at its default relative path (db/finally.db)
-RUN mkdir -p /app/db && ln -s /app/db /app/backend/db
+RUN mkdir -p /app/db && ln -sfn /app/db /app/backend/db
+
+ENV APP_ENV=production MARKET_DATA_MODE=live
 
 EXPOSE 8000
 

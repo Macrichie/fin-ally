@@ -67,7 +67,8 @@ export function ChatPanel({ onTradeExecuted }: ChatPanelProps) {
       const hasTrades = response.executed_actions?.trades?.some(
         (t) => t.status === "success"
       );
-      if (hasTrades) onTradeExecuted();
+      const hasWatchlistChanges = response.executed_actions?.watchlist_changes?.some((action) => action.status === "success");
+      if (hasTrades || hasWatchlistChanges) onTradeExecuted();
     } catch (err) {
       const errorMsg: ChatMessage = {
         id: crypto.randomUUID(),
@@ -85,8 +86,7 @@ export function ChatPanel({ onTradeExecuted }: ChatPanelProps) {
     return (
       <button
         onClick={() => setCollapsed(false)}
-        className="fixed right-0 top-1/2 -translate-y-1/2 bg-accent-purple text-white px-2 py-4 rounded-l text-xs font-semibold writing-mode-vertical z-10"
-        style={{ writingMode: "vertical-rl" }}
+        className="purple-button chat-expand"
       >
         AI Chat
       </button>
@@ -94,9 +94,9 @@ export function ChatPanel({ onTradeExecuted }: ChatPanelProps) {
   }
 
   return (
-    <div className="flex flex-col h-full border-l border-border bg-bg-secondary">
-      <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-        <h2 className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
+    <div className="panel-content">
+      <div className="panel-heading">
+        <h2>
           AI Assistant
         </h2>
         <button
@@ -106,16 +106,16 @@ export function ChatPanel({ onTradeExecuted }: ChatPanelProps) {
           Hide
         </button>
       </div>
-      <div className="flex-1 overflow-y-auto p-3 space-y-3">
+      <div className="chat-history" role="log" aria-label="Assistant messages">
         {messages.length === 0 && (
-          <div className="text-text-secondary text-xs text-center mt-8">
-            Ask me about your portfolio, request trades, or get market analysis.
+          <div className="chat-welcome">
+            FinAlly online. Ask for analysis, paper trades, or watchlist updates.
           </div>
         )}
         {messages.map((msg) => (
           <div
             key={msg.id}
-            className={`text-xs ${
+            className={`chat-message ${
               msg.role === "user" ? "text-right" : "text-left"
             }`}
           >
@@ -138,20 +138,20 @@ export function ChatPanel({ onTradeExecuted }: ChatPanelProps) {
         )}
         <div ref={messagesEndRef} />
       </div>
-      <div className="p-3 border-t border-border">
-        <div className="flex gap-2">
+      <div>
+        <div className="chat-composer">
           <input
             type="text"
+            aria-label="Message FinAlly"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && sendMessage()}
-            placeholder="Ask the AI..."
-            className="flex-1 bg-bg-primary border border-border rounded px-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary focus:outline-none focus:border-accent-blue"
+            placeholder="Ask FinAlly…"
           />
           <button
             onClick={sendMessage}
             disabled={loading || !input.trim()}
-            className="px-3 py-1.5 bg-accent-purple text-white rounded text-xs font-semibold hover:bg-accent-purple/80 disabled:opacity-50 transition-colors"
+            className="purple-button"
           >
             Send
           </button>
